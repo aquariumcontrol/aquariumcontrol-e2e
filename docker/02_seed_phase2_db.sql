@@ -17,6 +17,12 @@ INSERT INTO balling_set_vals (pump_id, dosing_speed, dosing_volume, label)
 VALUES (1, 0.5, 0.6, 'Ca'),
        (2, 0.5, 0.5, 'Mg');
 
+-- Seed recent balling_log timestamps so scheduled dosing countdowns stay ~1h away
+-- while manual execute_balling_profile commands trigger immediately.
+INSERT INTO balling_log (timestamp, pump_id, dosing_volume)
+VALUES (NOW(), 1, 0.6),
+       (NOW(), 2, 0.5);
+
 -- All actuator schedule limitations initially inactive (is_active = 0) so
 -- closed-loop tests are deterministic regardless of wall-clock UTC time.
 INSERT INTO schedule (schedule_type, start_time, stop_time, is_active)
