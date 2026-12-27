@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "repo": "aquariumcontrol-e2e",
+  "short_name": "e2e",
+  "version": "v1.0.0",
+  "semver": "v1.0.0",
+  "git_branch": "main",
+  "git_commit": "88c896b33102eee048808d5055be499ae4a8fcb4",
+  "code_commit": "88c896b33102eee048808d5055be499ae4a8fcb4",
+  "git_dirty": false,
+  "timestamp_utc": "2026-12-27T14:20:23Z",
+  "environment": "Docker MariaDB 11 + php:8.2-apache + KMP JVM",
+  "source_kind": "junit",
+  "runner": "./scripts/run_phase1.sh",
+  "summary": {
+    "total": 10,
+    "passed": 10,
+    "failed": 0,
+    "skipped": 0
+  },
+  "coverage": {},
+  "cases": {
+    "com.laimburggasse.aquariumcontrol.e2e.SystemE2eTest": {
+      "result": "passed",
+      "message": ""
+    },
+    "SystemE2eTest": {
+      "result": "passed",
+      "message": ""
+    },
+    "testAuthenticationValidAndInvalidCredentials": {
+      "result": "passed",
+      "message": ""
+    },
+    "testOverviewLiveTelemetryAndRefillState": {
+      "result": "passed",
+      "message": ""
+    },
+    "testActuatorScheduleReadAndUpdateRoundTrip": {
+      "result": "passed",
+      "message": ""
+    },
+    "testFeedProfileCreateUpdateExecuteAndDeleteLifecycle": {
+      "result": "passed",
+      "message": ""
+    },
+    "testVentilationSetpointsCrudAndSanityGuard": {
+      "result": "passed",
+      "message": ""
+    },
+    "testHeatingStatsReadFromDatabase": {
+      "result": "passed",
+      "message": ""
+    },
+    "testFeedScheduleCreateUpdateAndDeleteLifecycle": {
+      "result": "passed",
+      "message": ""
+    },
+    "testTimeDataSeriesReadFromDatabase": {
+      "result": "passed",
+      "message": ""
+    },
+    "testHeatingSetpointsCrudAndSanityGuard": {
+      "result": "passed",
+      "message": ""
+    },
+    "testBallingProfilesReadAndUpdatePersistence": {
+      "result": "passed",
+      "message": ""
+    }
+  }
+}
