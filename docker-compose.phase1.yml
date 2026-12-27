@@ -1,0 +1,44 @@
+services:
+  mariadb:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: e2e_root_password
+      MARIADB_DATABASE: aquarium
+      MARIADB_USER: aquarium
+      MARIADB_PASSWORD: 4w4umx7AzdAwCXi7
+    volumes:
+      - ../aquariumcontrol-database/aquarium.sql:/docker-entrypoint-initdb.d/01_aquarium.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: ../aquariumcontrol-api
+      dockerfile: Dockerfile
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      DB_HOST: mariadb
+      DB_USER: aquarium
+      DB_PASS: 4w4umx7AzdAwCXi7
+      DB_NAME: aquarium
+    ports:
+      - "127.0.0.1:${E2E_API_PORT:-18080}:80"
+    volumes:
+      - ../aquariumcontrol-api/api.php:/var/www/html/api.php:ro
+      - ../aquariumcontrol-api/functions.php:/var/www/html/functions.php:ro
+      - ../aquariumcontrol-api/test_reset_db.php:/var/www/html/test_reset_db.php:ro
+      - ../aquariumcontrol-api/test_generate_mock_data.php:/var/www/html/test_generate_mock_data.php:ro
+      - ./docker/db_e2e.php:/var/www/html/db.php:ro
+      - ./docker/ramdisk-fixture:/var/local/aquarium-ctrl:ro
+    command: >
+      bash -c "chown www-data:www-data /var/www/html && exec apache2-foreground"
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 80) ? 0 : 1);"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
