@@ -5,21 +5,53 @@
   "version": "v1.0.0",
   "semver": "v1.0.0",
   "git_branch": "main",
-  "git_commit": "88c896b33102eee048808d5055be499ae4a8fcb4",
-  "code_commit": "88c896b33102eee048808d5055be499ae4a8fcb4",
+  "git_commit": "8baa002295e4f7f1cd2b2c5a603d079b4b8a102c",
+  "code_commit": "8baa002295e4f7f1cd2b2c5a603d079b4b8a102c",
   "git_dirty": false,
-  "timestamp_utc": "2026-12-27T14:20:23Z",
-  "environment": "Docker MariaDB 11 + php:8.2-apache + KMP JVM",
+  "timestamp_utc": "2026-12-27T15:33:18Z",
+  "environment": "Docker MariaDB 11 + php:8.2-apache + aquarium_control/simulator + KMP JVM",
   "source_kind": "junit",
-  "runner": "./scripts/run_phase1.sh",
+  "runner": "./scripts/run_all.sh",
   "summary": {
-    "total": 10,
-    "passed": 10,
+    "total": 16,
+    "passed": 16,
     "failed": 0,
     "skipped": 0
   },
   "coverage": {},
   "cases": {
+    "com.laimburggasse.aquariumcontrol.e2e.SystemE2ePhase2Test": {
+      "result": "passed",
+      "message": ""
+    },
+    "SystemE2ePhase2Test": {
+      "result": "passed",
+      "message": ""
+    },
+    "testRemoteRefillStopAndStartViaPosixMqIpc": {
+      "result": "passed",
+      "message": ""
+    },
+    "testClosedLoopHeatingSetpointReaction": {
+      "result": "passed",
+      "message": ""
+    },
+    "testRemoteFeedExecutionViaPosixMqLogsToDatabase": {
+      "result": "passed",
+      "message": ""
+    },
+    "testClosedLoopVentilationSetpointReaction": {
+      "result": "passed",
+      "message": ""
+    },
+    "testHeatingScheduleInhibitionClosesControlLoop": {
+      "result": "passed",
+      "message": ""
+    },
+    "testLiveSimulatorTelemetryAndDatabaseRecording": {
+      "result": "passed",
+      "message": ""
+    },
     "com.laimburggasse.aquariumcontrol.e2e.SystemE2eTest": {
       "result": "passed",
       "message": ""
