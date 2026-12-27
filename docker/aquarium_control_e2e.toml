@@ -1,0 +1,281 @@
+# Phase 2 E2E configuration for aquarium_control (simulator mode + fast polling).
+# Derived from aquariumcontrol-core/config/aquarium_control_test_simulator.toml.
+
+[relay_manager]
+active = true
+execute = true
+use_simulator = true
+use_gpio = false
+actuation_retries = 3
+pause_between_retries_millis = 100
+
+[controllino_relay]
+active = false
+baud_rate = 9600
+port_name = "dummy"
+timeout_millis = 10
+controllino_processing_millis = 10
+skimmer_id = 3
+main_pump1_id = 4
+main_pump2_id = 5
+aux_pump1_id = 6
+aux_pump2_id = 7
+feeder_id = 8
+refill_pump_id = 11
+heater_id = 2
+ventilation_id = 10
+peristaltic_pump1_id = 12
+peristaltic_pump2_id = 13
+peristaltic_pump3_id = 14
+peristaltic_pump4_id = 15
+heartbeat_interval_seconds = 60
+
+[sql_interface]
+db_user = "aquarium"
+db_password = "4w4umx7AzdAwCXi7"
+db_host = "mariadb"
+db_port = 3306
+db_name = "aquarium"
+db_tables = [ "balling_log", "balling_set_vals", "data", "feed_log", "feed_profiles", "feed_schedule", "heating_stats", "refill_log", "schedule", "users", "ventilation_set_vals", "heating_set_vals", "version" ]
+db_min_wait_timeout = 0
+db_ping_interval = 3600
+max_rows_balling_set_values = 10
+max_rows_feed_profile = 20
+max_rows_feed_schedule = 100
+max_rows_heating_stats = 1000
+max_rows_schedule = 10
+max_rows_data = 100000
+max_rows_refill = 1000
+max_rows_balling_dosing_log = 10000
+max_rows_feed_log = 1000
+
+[tcp_communication]
+execute = true
+ip_address = "127.0.0.1"
+port = 35000
+
+[data_logger]
+active = true
+execute = true
+use_sql_timestamp = true
+logging_interval = 2
+filter_coefficient_water_temperature = { filter_coefficient = 0.5, fallback_initial_value = 25.0 }
+filter_coefficient_pH = { filter_coefficient = 0.5, fallback_initial_value = 8.3 }
+filter_coefficient_conductivity = { filter_coefficient = 0.5, fallback_initial_value = 50000.0 }
+output_to_disk = true
+output_file_name_timestamp = "/var/local/aquarium-ctrl/aquarium-ctrl-ts"
+output_file_name_water_temperature = "/var/local/aquarium-ctrl/atlsscntfc-temp"
+output_file_name_water_temperature_filtered = "/var/local/aquarium-ctrl/atlsscntfc-tempfltrd"
+output_file_name_pH = "/var/local/aquarium-ctrl/atlsscntfc-ph"
+output_file_name_pH_filtered = "/var/local/aquarium-ctrl/atlsscntfc-phfltrd"
+output_file_name_conductivity = "/var/local/aquarium-ctrl/atlsscntfc-conduc"
+output_file_name_conductivity_filtered = "/var/local/aquarium-ctrl/atlsscntfc-conducfltrd"
+output_file_name_tank_level_switch_position = "/var/local/aquarium-ctrl/tnklvlswtch"
+output_file_name_tank_level_switch_invalid = "/var/local/aquarium-ctrl/tnklvlswtch_invld"
+output_file_name_tank_level_switch_position_stabilized = "/var/local/aquarium-ctrl/tnklvlswtch_stblzd"
+output_file_name_ventilation_is_on = "/var/local/aquarium-ctrl/srfcvntltn"
+output_file_name_ventilation_actuator_ineffective = "/var/local/aquarium-ctrl/srfcvntltn_actuator_ineffective"
+output_file_name_ventilation_actuator_disabled = "/var/local/aquarium-ctrl/srfcvntltn_actuator_disabled"
+output_file_name_heating_is_on = "/var/local/aquarium-ctrl/htng"
+output_file_name_heating_actuator_ineffective = "/var/local/aquarium-ctrl/htng_actuator_ineffective"
+output_file_name_heating_actuator_disabled = "/var/local/aquarium-ctrl/htng_actuator_disabled"
+output_file_name_ambient_temperature = "/var/local/aquarium-ctrl/ambtemp"
+output_file_name_humidity = "/var/local/aquarium-ctrl/ambhum"
+output_file_name_temperature_gradient = "/var/local/aquarium-ctrl/tempgrad"
+output_file_name_refill_in_progress = "/var/local/aquarium-ctrl/refillpump"
+output_file_name_refill_controller_state = "/var/local/aquarium-ctrl/refillctrl"
+output_file_name_heating_controller_state = "/var/local/aquarium-ctrl/htngctrl"
+output_file_name_ventilation_controller_state = "/var/local/aquarium-ctrl/ventctrl"
+initial_sleep_time_millis = 500
+
+[refill]
+active = true
+execute = true
+initial_wait_interval = 1
+check_interval = 2
+max_refill_count_24h = 20
+max_refill_volume_24h = 6.0
+max_refill_count_hour = 5
+max_refill_volume_hour = 2.0
+min_interval_last_refill = 600
+max_duration_since_last_refill = 36000
+refill_pump_flow = 0.05
+max_refill_volume = 2.0
+additional_refill_volume = 0.2
+
+[tank_level_switch]
+active = true
+execute = true
+use_simulator = true
+tank_level_switch_position_low_stabilization_count = 3
+reverse_gpio_logic = true
+
+[heating]
+active = true
+execute = true
+switch_on_temperature = 24.0
+switch_off_temperature = 25.5
+stop_on_refill_error = true
+stop_on_refill_error_delay = 5
+heater_power = 200
+saw_tooth_profile_config = { phase1_length = 2, phase2_length = 1, phase3_length = 2, phase4_length = 1 }
+switch_on_when_out_of_schedule = false
+switch_on_when_external_stop = false
+set_value_check_interval = 2
+max_time_actuator_effect_monitor = 1800
+switch_off_when_no_effect = false
+
+[feed]
+active = true
+execute = true
+schedule_check_interval = 60
+device_switch_delay_millis = 50
+strategy_multiple_schedule_entries_in_past = 0
+
+[ventilation]
+active = true
+execute = true
+switch_on_temperature = 27.0
+switch_off_temperature = 26.0
+switch_on_when_terminating = false
+saw_tooth_profile_config = { phase1_length = 2, phase2_length = 1, phase3_length = 2, phase4_length = 1 }
+switch_on_when_out_of_schedule = false
+switch_on_when_external_stop = false
+set_value_check_interval = 2
+max_time_actuator_effect_monitor = 1800
+switch_off_when_no_effect = false
+
+[balling]
+active = false
+execute = true
+pump1_active = true
+pump2_active = true
+pump3_active = false
+pump4_active = false
+schedule_check_interval = 60
+dosing_interval_pump1 = 3600
+dosing_interval_pump2 = 3200
+dosing_interval_pump3 = 2800
+dosing_interval_pump4 = 2400
+pump_switch_delay_millis = 100
+
+[monitors]
+active = true
+execute = true
+max_length_refill_monitor_views = 4096
+max_length_atlas_scientific_monitor_views = 100
+
+[sensor_manager]
+use_simulator = true
+execute = true
+replacement_value_ambient_temperature = 24.0
+replacement_value_ambient_humidity = 60.0
+replacement_value_water_temperature = 25.0
+replacement_value_ph = 8.0
+replacement_value_conductivity = 50000
+source_water_temperature = "atlas_scientific"
+source_ambient_temperature = "dht"
+
+[atlas_scientific]
+active = true
+execute = true
+address_atlas_scientific_ph = 99
+address_atlas_scientific_conductivity = 100
+address_atlas_scientific_temperature = 102
+sleep_time_millis_ph = 100
+sleep_time_millis_conductivity = 100
+sleep_time_millis_temperature = 100
+max_val_atlas_scientific_ph = 12.0
+min_val_atlas_scientific_ph = 4.0
+max_val_atlas_scientific_temperature = 40.0
+min_val_atlas_scientific_temperature = 10.0
+max_val_atlas_scientific_conductivity = 1000000.0
+min_val_atlas_scientific_conductivity = -1.0
+measurement_interval_millis = 500
+sensor_type_temperature = "oem"
+sensor_type_ph = "oem"
+sensor_type_conductivity = "oem"
+
+[gpio_handler]
+use_simulator = false
+tank_level_switch = 20
+dht22_io = 11
+dht22_vcc = 17
+skimmer = 27
+main_pump1 = 4
+main_pump2 = 5
+aux_pump1 = 6
+aux_pump2 = 7
+feeder = 8
+refill_pump = 9
+heater = 10
+ventilation = 26
+peristaltic_pump1 = 12
+peristaltic_pump2 = 13
+peristaltic_pump3 = 14
+peristaltic_pump4 = 15
+
+[dht]
+active = true
+execute = true
+sensor_reset_duration_millis = 100
+sensor_startup_duration_millis = 100
+sensor_pause_duration_millis = 100
+sensor_init_pin_down_duration_micros = 2000
+sensor_init_pin_up_duration_micros = 30
+sensor_init_input_duration_micros = 0
+timeout_duration_micros = 10000
+measurement_interval_millis = 500
+
+[i2c_interface]
+execute = true
+timeout_transaction = 100
+max_read_attempts = 10
+
+[schedule_check]
+active = true
+execute = true
+schedule_check_interval = 2
+strategy_if_schedule_not_found = true
+
+[messaging]
+mq_filename = "/aquarium_control.6UXp"
+timeout_millis = 250
+
+[publish_pid]
+pid_filename = "/var/local/aquarium-ctrl/aquarium-ctrl.pid"
+
+[watchdog]
+active = true
+execute = true
+watchdog_filename = "/tmp/watchdog"
+watchdog_heartbeat = "1"
+heartbeat_duration_millis = 1000
+watchdog_deactivation = "V"
+
+[ds18b20]
+active = false
+execute = false
+measurement_pause_duration_millis = 10000
+system_driver_base_path = "/sys/bus/w1/devices/"
+system_driver_sensor_path_prefix = "28-"
+system_driver_file_name = "w1_slave"
+max_retries = 3
+retry_pause_duration_millis = 200
+water_temperature_sensor_id = "0114540015aa"
+ambient_temperature_sensor_id = ""
+
+[ws2812b]
+active = false
+execute = false
+device_name = "/dev/spidev0.0"
+number_leds = 3
+
+[logger]
+logfile = "/tmp/aquarium.log"
+
+[temperature_gradient]
+active = true
+execute = true
+sampling_interval = 2
+sample_size = 20

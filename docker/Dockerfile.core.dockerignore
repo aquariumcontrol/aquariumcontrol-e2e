@@ -1,0 +1,9 @@
+target/
+.git/
+.githooks/
+.idea/
+docs/
+tests/reports/
+tarpaulin-report.html
+*.DS_Store
+Cargo.toml~

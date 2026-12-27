@@ -75,7 +75,7 @@ echo "==> Running KMP :shared JVM E2E suite against http://${E2E_API_HOST}:${E2E
 )
 
 mkdir -p "${RESULTS_DIR}"
-rm -f "${RESULTS_DIR}"/*.xml
+rm -f "${RESULTS_DIR}"/TEST-*SystemE2eTest.xml
 GRADLE_RESULTS="${ANDROID_DIR}/shared/build/test-results/e2eTest"
 if [[ -d "${GRADLE_RESULTS}" ]]; then
   cp "${GRADLE_RESULTS}"/TEST-*.xml "${RESULTS_DIR}/"

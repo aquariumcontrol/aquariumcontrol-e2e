@@ -1,0 +1,10 @@
+# Phase 2 API container: PHP 8.2 Apache + mysqli + libudev1 (for executing the
+# real Linux `aquarium_client` binary over the shared POSIX message queue).
+FROM php:8.2-apache
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libudev1 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN docker-php-ext-install mysqli && docker-php-ext-enable mysqli
+RUN a2enmod rewrite

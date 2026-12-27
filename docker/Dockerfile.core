@@ -1,0 +1,37 @@
+# Multi-stage build for AquariumControl Rust core binaries in simulator mode
+# (no `target_hw` feature: hardware sensors & Controllino relays talk over TCP
+# to `aquarium_test_server`).
+FROM rust:1-bookworm AS builder
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends pkg-config libudev-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY src ./src
+COPY tests ./tests
+COPY config ./config
+COPY config-test ./config-test
+
+RUN cargo build --release \
+    --bin aquarium_control \
+    --bin aquarium_test_server \
+    --bin aquarium_client
+
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        libudev1 \
+        mariadb-client \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /src/target/release/aquarium_control /usr/local/bin/aquarium_control
+COPY --from=builder /src/target/release/aquarium_test_server /usr/local/bin/aquarium_test_server
+COPY --from=builder /src/target/release/aquarium_client /usr/local/bin/aquarium_client
+
+RUN chmod 755 /usr/local/bin/aquarium_control \
+              /usr/local/bin/aquarium_test_server \
+              /usr/local/bin/aquarium_client
