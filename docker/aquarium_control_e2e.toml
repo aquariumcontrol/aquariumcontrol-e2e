@@ -131,6 +131,8 @@ execute = true
 schedule_check_interval = 60
 device_switch_delay_millis = 50
 strategy_multiple_schedule_entries_in_past = 0
+max_feed_profile_duration = 1800
+max_feeder_on_time = 300
 
 [ventilation]
 active = true
