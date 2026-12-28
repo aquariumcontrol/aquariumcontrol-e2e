@@ -5,16 +5,16 @@
   "version": "v1.0.0",
   "semver": "v1.0.0",
   "git_branch": "main",
-  "git_commit": "8baa002295e4f7f1cd2b2c5a603d079b4b8a102c",
-  "code_commit": "8baa002295e4f7f1cd2b2c5a603d079b4b8a102c",
+  "git_commit": "dfedd54e9fa39b87067c67976e76f6cc78ed123d",
+  "code_commit": "dfedd54e9fa39b87067c67976e76f6cc78ed123d",
   "git_dirty": false,
-  "timestamp_utc": "2026-12-27T15:33:18Z",
+  "timestamp_utc": "2026-12-27T19:31:08Z",
   "environment": "Docker MariaDB 11 + php:8.2-apache + aquarium_control/simulator + KMP JVM",
   "source_kind": "junit",
   "runner": "./scripts/run_all.sh",
   "summary": {
-    "total": 16,
-    "passed": 16,
+    "total": 17,
+    "passed": 17,
     "failed": 0,
     "skipped": 0
   },
@@ -37,6 +37,10 @@
       "message": ""
     },
     "testRemoteFeedExecutionViaPosixMqLogsToDatabase": {
+      "result": "passed",
+      "message": ""
+    },
+    "testRemoteBallingExecutionViaPosixMqLogsToDatabase": {
       "result": "passed",
       "message": ""
     },
