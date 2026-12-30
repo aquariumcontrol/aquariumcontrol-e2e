@@ -1,5 +1,13 @@
 # Local E2E runner outputs
 build/
+.venv/
+.pytest_cache/
+__pycache__/
+*.py[cod]
 *.log
 .DS_Store
 *~
+
+# User-provided local prerequisites for virtual Raspberry Pi tests (never commit)
+images/
+packages/

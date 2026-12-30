@@ -65,3 +65,47 @@ cd ../aquariumcontrol-doc
   --runner "./scripts/run_all.sh"
 make strict
 ```
+
+## Virtualized Raspberry Pi 4B Deployment Test (Stage 1)
+
+Boots a real local **Raspberry Pi OS (64-bit Trixie)** image inside
+`qemu-system-aarch64 -M raspi4b` on macOS or Linux, runs an **Ansible**
+deployment playbook (`vm/ansible/deploy_stage1.yml`) to configure the OS and
+install a user-provided ARM64 `.deb` package, runs both interactive database
+setup scripts via `pexpect`, and verifies the deployed system and live Apache
+webserver/REST API from the host (without starting `aquarium_control.service`
+yet — Stage 2 will add external hardware mocks and run the controller).
+
+### Prerequisites (Local Only — Gitignored)
+
+1. **Host tools:**
+   - macOS: `brew install qemu xz`
+   - Debian/Ubuntu: `sudo apt install qemu-system-arm qemu-utils xz-utils openssh-client python3-venv`
+2. **Raspberry Pi OS Trixie ARM64 image:** place your local `.img` or `.img.xz`
+   file inside `aquariumcontrol-e2e/images/` (e.g.
+   `images/2026-12-07-raspios-trixie-arm64.img.xz`). The original file is never
+   modified; a cached base copy + per-run `qcow2` overlay are created under
+   `build/vm/`.
+3. **AquariumControl ARM64 Debian package:** place your built `.deb` inside
+   `aquariumcontrol-e2e/packages/` (e.g.
+   `packages/aquarium-control_1.0.1_arm64.deb`). You can also override either
+   path with `--image` / `--deb` or `RPI_IMAGE_PATH` / `RPI_DEB_PATH`.
+
+### Running Stage 1
+
+```bash
+cd aquariumcontrol-e2e
+
+# Automated deployment verification (boots VM, deploys via Ansible, runs pytest, shuts down)
+./scripts/run_rpi_stage1.sh
+
+# Keep the virtual Raspberry Pi running afterwards to explore the webserver at http://localhost:18082/
+./scripts/run_rpi_stage1.sh --keep-alive
+
+# Expose webserver on your LAN (e.g. to connect Android/iOS apps during --keep-alive)
+./scripts/run_rpi_stage1.sh --bind-host 0.0.0.0 --keep-alive
+```
+
+While running (or during `--keep-alive`), the Dynamic Webpage is reachable at
+`http://localhost:18082/` (test credentials: `demo` / `demo1234`), and JUnit XML
+results are written to `build/test-results/TEST-rpi-stage1-deployment.xml`.

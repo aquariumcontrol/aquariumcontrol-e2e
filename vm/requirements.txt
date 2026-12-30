@@ -1,0 +1,6 @@
+# Python dependencies for virtualized Raspberry Pi (QEMU + Ansible + pytest) E2E tests.
+# Installed into a local venv: python3 -m venv .venv && .venv/bin/pip install -r vm/requirements.txt
+ansible-core>=2.16
+pytest>=8.0
+requests>=2.31
+pexpect>=4.9

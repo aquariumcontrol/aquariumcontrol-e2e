@@ -1,0 +1,161 @@
+---
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Uwe Martin
+#
+# Stage 1 Virtual Raspberry Pi 4B Deployment Playbook:
+#   1. Waits for Raspberry Pi OS Trixie first-boot cloud-init completion.
+#   2. Configures Raspberry Pi hardware overlays in /boot/firmware/config.txt,
+#      user hardware groups, and the permanent /var/local/aquarium-ctrl tmpfs RAM-disk.
+#   3. Transfers and installs the user-provided AquariumControl ARM64 .deb package
+#      (answering interactive DEBIAN/postinst prompts via pexpect).
+#   4. Runs interactive aquariumcontrol_database_setup.sh and
+#      aquariumcontrol_database_cleanup_setup.sh (via pexpect).
+#   5. Ensures Apache2 and MariaDB are active while keeping aquarium_control.service
+#      STOPPED (Stage 1 verifies deployment only; Stage 2 runs the control daemon).
+
+- name: Stage 1 — Configure Raspberry Pi OS and deploy AquariumControl Debian package
+  hosts: rpi
+  become: true
+  gather_facts: true
+
+  vars:
+    deb_local_path: "{{ deb_path }}"
+    deb_remote_path: "/tmp/aquarium-control-stage1.deb"
+    db_name: "aquarium"
+    db_user: "aquarium"
+    db_pass: "4w4umx7AzdAwCXi7"
+    web_user: "demo"
+    web_pass: "demo1234"
+    ramdisk_dir: "/var/local/aquarium-ctrl"
+    boot_config: "/boot/firmware/config.txt"
+
+  tasks:
+    - name: Mask headless-incompatible desktop VNC services if present
+      ansible.builtin.shell: |
+        systemctl mask --now wayvnc.service wayvnc-control.service 2>/dev/null || true
+      changed_when: false
+
+    - name: Wait briefly for cloud-init final stage (bounded so desktop units cannot deadlock)
+      ansible.builtin.command: timeout 60 cloud-init status --wait
+      register: cloud_init_res
+      changed_when: false
+      failed_when: cloud_init_res.rc not in [0, 2, 124]
+
+    - name: Expand root partition and ext4 filesystem online to fill virtual SD card
+      ansible.builtin.shell: |
+        set -euo pipefail
+        ROOT_DEV="$(findmnt -n -o SOURCE /)"
+        # e.g. /dev/mmcblk1p2 -> DISK=/dev/mmcblk1, PARTNUM=2
+        DISK="${ROOT_DEV%p[0-9]*}"
+        PARTNUM="${ROOT_DEV##*p}"
+        if [[ -b "$DISK" && "$PARTNUM" =~ ^[0-9]+$ ]]; then
+          echo ", +" | sfdisk --no-reread -N "$PARTNUM" "$DISK" || true
+          partx -u "$DISK" || partprobe "$DISK" || true
+          resize2fs "$ROOT_DEV"
+        fi
+      args:
+        executable: /bin/bash
+      register: grow_root_res
+      changed_when: "'blocks long' in grow_root_res.stdout or 'blocks long' in grow_root_res.stderr"
+
+    - name: Ensure /boot/firmware/config.txt exists
+      ansible.builtin.stat:
+        path: "{{ boot_config }}"
+      register: boot_cfg_stat
+
+    - name: Fail if /boot/firmware/config.txt is missing
+      ansible.builtin.fail:
+        msg: "Expected {{ boot_config }} on Raspberry Pi OS Trixie."
+      when: not boot_cfg_stat.stat.exists
+
+    - name: Enable required Raspberry Pi hardware interfaces in /boot/firmware/config.txt
+      ansible.builtin.lineinfile:
+        path: "{{ boot_config }}"
+        regexp: "^#?\\s*{{ item.key }}\\s*=.*$"
+        line: "{{ item.key }}={{ item.value }}"
+        insertafter: EOF
+      loop:
+        - { key: "dtparam=i2c_arm", value: "on" }
+        - { key: "dtparam=spi", value: "on" }
+        - { key: "dtoverlay", value: "w1-gpio" }
+        - { key: "dtparam=watchdog", value: "on" }
+
+    - name: Add test user to Raspberry Pi hardware groups
+      ansible.builtin.user:
+        name: "{{ ansible_user }}"
+        groups:
+          - dialout
+          - gpio
+          - i2c
+          - spi
+        append: true
+
+    - name: Create permanent telemetry RAM-disk mount point
+      ansible.builtin.file:
+        path: "{{ ramdisk_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Add permanent tmpfs RAM-disk entry to /etc/fstab
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: "\\s{{ ramdisk_dir | regex_escape }}\\s"
+        line: "tmpfs {{ ramdisk_dir }} tmpfs defaults,noatime,nosuid,size=16m 0 0"
+        state: present
+
+    - name: Mount /var/local/aquarium-ctrl from /etc/fstab
+      ansible.builtin.command: "mount {{ ramdisk_dir }}"
+      register: mount_ramdisk_res
+      failed_when: mount_ramdisk_res.rc != 0 and ('already mounted' not in mount_ramdisk_res.stderr)
+      changed_when: mount_ramdisk_res.rc == 0
+
+    - name: Update APT package index and install python3-pexpect for interactive installer tests
+      ansible.builtin.apt:
+        update_cache: true
+        lock_timeout: 120
+        name:
+          - python3-pexpect
+        state: present
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+
+    - name: Copy user-provided AquariumControl ARM64 .deb package to virtual Raspberry Pi
+      ansible.builtin.copy:
+        src: "{{ deb_local_path }}"
+        dest: "{{ deb_remote_path }}"
+        mode: "0644"
+
+    - name: Install AquariumControl .deb via apt and answer interactive postinst prompts
+      ansible.builtin.script:
+        cmd: "{{ playbook_dir }}/run_interactive_install.py --deb '{{ deb_remote_path }}' --db-name '{{ db_name }}' --db-user '{{ db_user }}' --db-pass '{{ db_pass }}'"
+      register: deb_install_res
+
+    - name: Show Debian package installation summary
+      ansible.builtin.debug:
+        var: deb_install_res.stdout_lines[-20:]
+
+    - name: Run interactive aquariumcontrol_database_setup.sh via pexpect
+      ansible.builtin.script:
+        cmd: "{{ playbook_dir }}/run_interactive_db_setup.py --web-user '{{ web_user }}' --web-pass '{{ web_pass }}'"
+      register: db_setup_res
+
+    - name: Run interactive aquariumcontrol_database_cleanup_setup.sh via pexpect
+      ansible.builtin.script:
+        cmd: "{{ playbook_dir }}/run_interactive_cleanup_setup.py --db-name '{{ db_name }}'"
+      register: cleanup_setup_res
+
+    - name: Ensure MariaDB and Apache2 are active and running
+      ansible.builtin.service:
+        name: "{{ item }}"
+        state: started
+        enabled: true
+      loop:
+        - mariadb
+        - apache2
+
+    - name: Ensure aquarium_control.service remains STOPPED for Stage 1 deployment verification
+      ansible.builtin.service:
+        name: aquarium_control.service
+        state: stopped
