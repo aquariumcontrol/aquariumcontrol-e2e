@@ -297,17 +297,19 @@ def prepare_base_image(source_image: Path, work_dir: Path = DEFAULT_WORK_DIR, ss
     root_arg = m.group(1) if m else "root=/dev/mmcblk1p2"
 
     # Serial console on PL011 (ttyAMA1 on RPi 4B + Trixie 6.18), multi-user.target
-    # so desktop images boot headlessly and fast, mask wayvnc (which otherwise loops
-    # forever waiting for a Wayland compositor and blocks multi-user.target /
-    # cloud-final.service), and kmsg+ignore_loglevel so serial.log captures full
-    # boot diagnostics. Omit `resize` here so the boot-partition PARTUUID stays
-    # consistent for /boot/firmware + cloud-init; rootfs expansion runs cleanly
-    # inside Ansible once SSH is up.
+    # so desktop images boot headlessly and fast:
+    # - mask wayvnc (otherwise loops forever waiting for Wayland & blocks cloud-final)
+    # - mask systemd-networkd-wait-online (otherwise stalls boot for 2+ min before failing)
+    # - mask fstrim (avoids heavy virtual SD discard I/O during apt-get)
+    # - omit `resize` here so /boot/firmware PARTUUID stays consistent; Ansible expands
+    #   rootfs online once SSH is up and disables systemd's 15s hardware watchdog.
     kernel_append = (
         f"rw earlycon=pl011,mmio32,0xfe201000 console=ttyAMA1,115200 "
         f"{root_arg} rootfstype=ext4 fsck.repair=yes rootwait "
         f"systemd.unit=multi-user.target "
         f"systemd.mask=wayvnc.service systemd.mask=wayvnc-control.service "
+        f"systemd.mask=systemd-networkd-wait-online.service "
+        f"systemd.mask=fstrim.timer systemd.mask=fstrim.service "
         f"systemd.log_target=kmsg printk.devkmsg=on ignore_loglevel"
     )
 
@@ -331,6 +333,7 @@ class QemuRpi4bVm:
         work_dir: Path = DEFAULT_WORK_DIR,
         ssh_port: int = 12222,
         http_port: int = 18082,
+        mock_port: int | None = None,
         bind_host: str = "127.0.0.1",
         memory_mb: int = 2048,
         nic_model: str = "bcm2838-genet",
@@ -339,6 +342,7 @@ class QemuRpi4bVm:
         self.run_dir = work_dir / "run"
         self.ssh_port = ssh_port
         self.http_port = http_port
+        self.mock_port = mock_port
         self.bind_host = bind_host
         self.memory_mb = memory_mb
         self.nic_model = nic_model
@@ -347,8 +351,34 @@ class QemuRpi4bVm:
         self._proc: subprocess.Popen[bytes] | None = None
         self._serial_fp = None
 
+    def _ensure_ports_available(self) -> None:
+        """Fail fast if any requested host forward port is already occupied (e.g. leftover VM)."""
+        ports: list[tuple[str, int]] = [
+            ("SSH", self.ssh_port),
+            ("HTTP", self.http_port),
+        ]
+        if self.mock_port is not None:
+            ports.append(("HW-Mock", self.mock_port))
+
+        busy: list[str] = []
+        for label, port in ports:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                try:
+                    sock.bind((self.bind_host, port))
+                except OSError:
+                    busy.append(f"{label} ({self.bind_host}:{port})")
+        if busy:
+            raise RuntimeError(
+                f"Cannot start virtual Raspberry Pi 4B — host port(s) already in use: {', '.join(busy)}.\n"
+                "Stop any previous --keep-alive QEMU VM (e.g. Ctrl+C in its terminal or "
+                "`pkill -f qemu-system-aarch64`), or override ports via "
+                "--ssh-port / --http-port / --mock-port."
+            )
+
     def start(self, boot_timeout_sec: int = 420) -> None:
         """Create a fresh ``qcow2`` overlay, boot QEMU ``raspi4b``, and wait for SSH."""
+        self._ensure_ports_available()
         self.run_dir.mkdir(parents=True, exist_ok=True)
         self.overlay_path.unlink(missing_ok=True)
 
@@ -368,10 +398,13 @@ class QemuRpi4bVm:
             stdout=subprocess.DEVNULL,
         )
 
-        hostfwd = (
-            f"hostfwd=tcp:{self.bind_host}:{self.ssh_port}-:22,"
-            f"hostfwd=tcp:{self.bind_host}:{self.http_port}-:80"
-        )
+        hostfwd_parts = [
+            f"hostfwd=tcp:{self.bind_host}:{self.ssh_port}-:22",
+            f"hostfwd=tcp:{self.bind_host}:{self.http_port}-:80",
+        ]
+        if self.mock_port is not None:
+            hostfwd_parts.append(f"hostfwd=tcp:{self.bind_host}:{self.mock_port}-:19100")
+        hostfwd = ",".join(hostfwd_parts)
 
         cmd = [
             "qemu-system-aarch64",
@@ -401,7 +434,12 @@ class QemuRpi4bVm:
         else:
             cmd.extend(["-nic", f"user,model={self.nic_model},{hostfwd}"])
 
-        print(f"[qemu_rpi4b] Launching QEMU raspi4b (SSH -> {self.bind_host}:{self.ssh_port}, HTTP -> {self.bind_host}:{self.http_port})...", flush=True)
+        mock_desc = f", HW-Mock -> {self.bind_host}:{self.mock_port}" if self.mock_port is not None else ""
+        print(
+            f"[qemu_rpi4b] Launching QEMU raspi4b "
+            f"(SSH -> {self.bind_host}:{self.ssh_port}, HTTP -> {self.bind_host}:{self.http_port}{mock_desc})...",
+            flush=True,
+        )
         print(f"[qemu_rpi4b] Serial console log: {self.serial_log_path}", flush=True)
 
         self._serial_fp = self.serial_log_path.open("wb")
@@ -412,6 +450,8 @@ class QemuRpi4bVm:
             stderr=subprocess.STDOUT,
         )
 
+        # Give QEMU a moment to fail fast on bad arguments or port conflicts before probing SSH
+        time.sleep(1.0)
         self.wait_for_ssh(timeout_sec=boot_timeout_sec)
 
     def wait_for_ssh(self, timeout_sec: int = 420) -> None:
@@ -428,10 +468,14 @@ class QemuRpi4bVm:
 
             # Quick TCP probe before invoking ssh
             if self._tcp_open("127.0.0.1", self.ssh_port):
-                res = self.ssh_run("echo rpi-ready", check=False, timeout=15)
-                if res.returncode == 0 and "rpi-ready" in res.stdout:
-                    print(f"[qemu_rpi4b] SSH ready on 127.0.0.1:{self.ssh_port}", flush=True)
-                    return
+                try:
+                    res = self.ssh_run("echo rpi-ready", check=False, timeout=20)
+                    if res.returncode == 0 and "rpi-ready" in res.stdout:
+                        print(f"[qemu_rpi4b] SSH ready on 127.0.0.1:{self.ssh_port}", flush=True)
+                        return
+                except subprocess.TimeoutExpired:
+                    # sshd may accept TCP before finishing boot/key-exchange under TCG; keep polling
+                    pass
 
             now = time.monotonic()
             if now - last_report >= 20.0:

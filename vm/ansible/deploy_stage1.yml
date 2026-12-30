@@ -35,6 +35,20 @@
         systemctl mask --now wayvnc.service wayvnc-control.service 2>/dev/null || true
       changed_when: false
 
+    - name: Disable systemd hardware watchdog during QEMU TCG provisioning
+      ansible.builtin.shell: |
+        set -euo pipefail
+        mkdir -p /etc/systemd/system.conf.d
+        cat <<'EOF' > /etc/systemd/system.conf.d/99-qemu-no-watchdog.conf
+        [Manager]
+        RuntimeWatchdogSec=0
+        RebootWatchdogSec=0
+        EOF
+        systemctl daemon-reload
+      args:
+        executable: /bin/bash
+      changed_when: false
+
     - name: Wait briefly for cloud-init final stage (bounded so desktop units cannot deadlock)
       ansible.builtin.command: timeout 60 cloud-init status --wait
       register: cloud_init_res
@@ -145,6 +159,22 @@
       ansible.builtin.script:
         cmd: "{{ playbook_dir }}/run_interactive_cleanup_setup.py --db-name '{{ db_name }}'"
       register: cleanup_setup_res
+
+    - name: Configure MariaDB wait_timeout >= 100000s and persistent event_scheduler
+      ansible.builtin.copy:
+        dest: /etc/mysql/mariadb.conf.d/99-aquarium-control.cnf
+        mode: "0644"
+        content: |
+          [mysqld]
+          wait_timeout = 100000
+          event_scheduler = ON
+      register: mariadb_cfg_res
+
+    - name: Restart MariaDB when wait_timeout configuration changed
+      ansible.builtin.service:
+        name: mariadb
+        state: restarted
+      when: mariadb_cfg_res.changed
 
     - name: Ensure MariaDB and Apache2 are active and running
       ansible.builtin.service:

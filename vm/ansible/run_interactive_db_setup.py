@@ -91,7 +91,13 @@ def main() -> int:
     # 4. Heating set values
     child.expect(r"Do you wish to configure Heating Set Values\? \[y/n\]:")
     child.sendline("y")
-    child.expect(r"Enter Heating Switch ON Temp")
+    idx = child.expect([
+        r"Existing heating data found\. Erase it\? \[y/n\]:",
+        r"Enter Heating Switch ON Temp",
+    ])
+    if idx == 0:
+        child.sendline("y")
+        child.expect(r"Enter Heating Switch ON Temp")
     child.sendline("24.0")
     child.expect(r"Enter Heating Switch OFF Temp")
     child.sendline("25.5")
@@ -99,7 +105,13 @@ def main() -> int:
     # 5. Ventilation set values
     child.expect(r"Do you wish to configure Ventilation Set Values\? \[y/n\]:")
     child.sendline("y")
-    child.expect(r"Enter Ventilation Switch ON Temp")
+    idx = child.expect([
+        r"Existing ventilation data found\. Erase it\? \[y/n\]:",
+        r"Enter Ventilation Switch ON Temp",
+    ])
+    if idx == 0:
+        child.sendline("y")
+        child.expect(r"Enter Ventilation Switch ON Temp")
     child.sendline("27.0")
     child.expect(r"Enter Ventilation Switch OFF Temp")
     child.sendline("26.0")
@@ -107,8 +119,13 @@ def main() -> int:
     # 6. Default actuator schedule
     child.expect(r"Do you wish to setup the default actuator schedule\? \[y/n\]:")
     child.sendline("y")
-
-    child.expect(r"Database setup complete\.")
+    idx = child.expect([
+        r"Existing schedule data found\. Erase it\? \[y/n\]:",
+        r"Database setup complete\.",
+    ])
+    if idx == 0:
+        child.sendline("y")
+        child.expect(r"Database setup complete\.")
     child.expect(pexpect.EOF)
     child.close()
 

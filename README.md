@@ -109,3 +109,54 @@ cd aquariumcontrol-e2e
 While running (or during `--keep-alive`), the Dynamic Webpage is reachable at
 `http://localhost:18082/` (test credentials: `demo` / `demo1234`), and JUnit XML
 results are written to `build/test-results/TEST-rpi-stage1-deployment.xml`.
+
+## Virtualized Raspberry Pi 4B Closed-Loop Hardware Test (Stage 2)
+
+Builds on Stage 1 by deploying `aquarium_hw_mock.service` (`vm/hw_mock/aquarium_hw_mockd.py`)
+and compiling the lightweight `LD_PRELOAD` interposer (`vm/hw_mock/libaquarium_hw_mock.c`)
+natively on the virtual Raspberry Pi 4B so the **unmodified production ARM64
+`aquarium_control` binary** runs in hardware mode (`use_simulator = false`)
+against controllable virtual peripherals:
+
+- **I2C (Atlas Scientific OEM)** — water temperature (`0x66`), pH (`0x63`),
+  and conductivity (`0x64`) via shared-memory `/run/aquarium-hw-mock/i2c_state.bin`
+- **1-Wire (DS18B20)** — water and ambient temperature sysfs `w1_slave` files
+  under `/run/aquarium-hw-mock/w1/`
+- **GPIO 20 (Tank Level Switch)** — memory-mapped BCM2711 `GPLEV0` register via
+  `/run/aquarium-hw-mock/gpiomem.bin` (`reverse_gpio_logic = true`)
+- **Controllino Mega Serial (`/dev/ttyACM0`)** — PTY implementing the exact
+  8-byte XOR-checksummed protocol (`S`, `U`, `P`, `G`, `H`, `C`, `E`)
+- **DHT22** — disabled (unsupported in the virtualized test environment)
+
+### Running Stage 2
+
+```bash
+cd aquariumcontrol-e2e
+
+# Automated Stage 1 + Stage 2 closed-loop hardware test
+./scripts/run_rpi_stage2.sh
+
+# Keep the virtual Raspberry Pi running with live control daemon + HW mock HTTP API
+./scripts/run_rpi_stage2.sh --keep-alive
+```
+
+During `--keep-alive`, you can inspect live Controllino relay states and inject
+sensor values from the host on port `19100` while watching the Dynamic Webpage
+at `http://localhost:18082/` react in real time:
+
+```bash
+# Inspect all virtual hardware states & Controllino relays
+curl http://localhost:19100/state
+
+# Drop water temperature to 22.0 °C (triggers Heater relay on Controllino)
+curl -X POST http://localhost:19100/i2c \
+  -H 'Content-Type: application/json' -d '{"water_temp": 22.0}'
+
+# Raise water temperature to 28.5 °C (triggers Ventilation relay on Controllino)
+curl -X POST http://localhost:19100/i2c \
+  -H 'Content-Type: application/json' -d '{"water_temp": 28.5}'
+
+# Pull GPIO 20 tank level switch LOW (triggers Refill pump relay on Controllino)
+curl -X POST http://localhost:19100/gpio/tank_level \
+  -H 'Content-Type: application/json' -d '{"high": false}'
+```

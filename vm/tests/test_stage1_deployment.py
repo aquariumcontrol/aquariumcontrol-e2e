@@ -170,7 +170,13 @@ def test_database_schema_version_users_and_cleanup_events(rpi_stage1: DeployedRp
     assert vent_cnt == 1, f"Expected 1 ventilation_set_vals row, got {vent_cnt}"
     assert sched_cnt == 4, f"Expected 4 schedule rows, got {sched_cnt}"
 
-    # 5. Event scheduler active and all 5 retention cleanup events created
+    # 5. MariaDB wait_timeout meets aquarium_control minimum (>= 100000s)
+    wait_timeout = int(
+        vm.ssh_run("sudo mysql -N -e 'SELECT @@GLOBAL.wait_timeout;'").stdout.strip()
+    )
+    assert wait_timeout >= 100000, f"Expected MariaDB wait_timeout >= 100000, got {wait_timeout}"
+
+    # 6. Event scheduler active and all 5 retention cleanup events created
     sched_var = vm.ssh_run("sudo mysql -N -e \"SHOW VARIABLES LIKE 'event_scheduler';\"").stdout.strip()
     assert "ON" in sched_var, f"Expected event_scheduler=ON, got: {sched_var!r}"
 
@@ -201,9 +207,9 @@ def test_webserver_and_rest_api_reachable_from_host(rpi_stage1: DeployedRpiConte
     assert resp_auth.status_code == 200, f"Expected 200 with Basic Auth, got {resp_auth.status_code}: {resp_auth.text}"
 
     # 4. REST API reads back configured heating setpoints from MariaDB
-    resp_heat = requests.get(f"{base}/api.php", params={"action": "get_heating_set_vals"}, auth=auth, timeout=20)
-    assert resp_heat.status_code == 200, f"get_heating_set_vals failed: {resp_heat.status_code} {resp_heat.text}"
+    resp_heat = requests.get(f"{base}/api.php", params={"action": "load_heating_set_vals"}, auth=auth, timeout=20)
+    assert resp_heat.status_code == 200, f"load_heating_set_vals failed: {resp_heat.status_code} {resp_heat.text}"
     payload = resp_heat.json()
     row = payload[0] if isinstance(payload, list) else payload
-    assert float(row["heating_switch_on_temp"]) == 24.0
-    assert float(row["heating_switch_off_temp"]) == 25.5
+    assert float(row["heatingSwitchOnTemp"]) == 24.0
+    assert float(row["heatingSwitchOffTemp"]) == 25.5

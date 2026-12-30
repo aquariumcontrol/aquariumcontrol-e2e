@@ -1,0 +1,133 @@
+---
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Uwe Martin
+#
+# Stage 2 Virtual Raspberry Pi 4B Hardware-Mocked Control Playbook:
+#   Runs after Stage 1 (deploy_stage1.yml) and enables closed-loop execution
+#   of the unmodified production ARM64 `aquarium_control` daemon against
+#   controllable virtual hardware (I2C Atlas Scientific OEM, DS18B20 1-Wire,
+#   GPIO 20 Tank Level Switch, and Controllino 8-byte serial relay actuator).
+
+- name: Stage 2 — Deploy virtual hardware mocks and start aquarium_control.service
+  hosts: rpi
+  become: true
+  gather_facts: false
+
+  vars:
+    hw_mock_src_dir: "{{ playbook_dir }}/../hw_mock"
+    hw_mock_lib_src: "/usr/local/src/libaquarium_hw_mock.c"
+    hw_mock_lib_so: "/usr/local/lib/libaquarium_hw_mock.so"
+    hw_mock_daemon: "/usr/local/bin/aquarium_hw_mockd.py"
+    aquarium_config: "/etc/aquarium_control/aquarium_control.toml"
+
+  tasks:
+    - name: Copy Stage 2 LD_PRELOAD hardware interposer C source to virtual Raspberry Pi
+      ansible.builtin.copy:
+        src: "{{ hw_mock_src_dir }}/libaquarium_hw_mock.c"
+        dest: "{{ hw_mock_lib_src }}"
+        mode: "0644"
+
+    - name: Compile libaquarium_hw_mock.so natively on virtual Raspberry Pi 4B (ARM64)
+      ansible.builtin.command:
+        cmd: "gcc -shared -fPIC -O2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -Wall -Wextra -o {{ hw_mock_lib_so }} {{ hw_mock_lib_src }} -ldl -lpthread"
+      changed_when: true
+
+    - name: Install aquarium_hw_mockd.py daemon on virtual Raspberry Pi
+      ansible.builtin.copy:
+        src: "{{ hw_mock_src_dir }}/aquarium_hw_mockd.py"
+        dest: "{{ hw_mock_daemon }}"
+        mode: "0755"
+
+    - name: Install aquarium_hw_mock.service systemd unit
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/aquarium_hw_mock.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=AquariumControl Stage 2 Virtual Hardware & Controllino Mock Daemon
+          After=local-fs.target network.target
+
+          [Service]
+          Type=simple
+          ExecStart=/usr/bin/python3 {{ hw_mock_daemon }} --host 0.0.0.0 --port 19100
+          Restart=on-failure
+          RestartSec=1
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Reload systemd and start aquarium_hw_mock.service
+      ansible.builtin.systemd:
+        daemon_reload: true
+        name: aquarium_hw_mock.service
+        enabled: true
+        state: restarted
+
+    - name: Wait for aquarium_hw_mock.service HTTP API and /dev/ttyACM0 to be ready
+      ansible.builtin.shell: |
+        set -euo pipefail
+        for _ in $(seq 1 40); do
+          if [ -L /dev/ttyACM0 ] && curl -sf http://127.0.0.1:19100/health >/dev/null 2>&1; then
+            exit 0
+          fi
+          sleep 0.25
+        done
+        echo "Timed out waiting for aquarium_hw_mock.service" >&2
+        journalctl -u aquarium_hw_mock.service --no-pager -n 40 >&2 || true
+        exit 1
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Configure /etc/aquarium_control/aquarium_control.toml for Stage 2 virtual hardware
+      ansible.builtin.script:
+        cmd: "{{ playbook_dir }}/configure_stage2_toml.py --config '{{ aquarium_config }}'"
+
+    - name: Ensure systemd drop-in directory exists for aquarium_control.service
+      ansible.builtin.file:
+        path: /etc/systemd/system/aquarium_control.service.d
+        state: directory
+        mode: "0755"
+
+    - name: Configure LD_PRELOAD drop-in for aquarium_control.service (Stage 2 hardware interposer)
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/aquarium_control.service.d/stage2-hw-mock.conf
+        mode: "0644"
+        content: |
+          [Unit]
+          Requires=aquarium_hw_mock.service
+          After=aquarium_hw_mock.service
+
+          [Service]
+          Environment=LD_PRELOAD={{ hw_mock_lib_so }}
+
+    - name: Reset /var/log/aquarium.log before starting aquarium_control.service
+      ansible.builtin.copy:
+        dest: /var/log/aquarium.log
+        content: ""
+        mode: "0644"
+
+    - name: Reload systemd and start aquarium_control.service
+      ansible.builtin.systemd:
+        daemon_reload: true
+        name: aquarium_control.service
+        state: restarted
+
+    - name: Wait for aquarium_control to initialize hardware interfaces and stay running
+      ansible.builtin.shell: |
+        set -euo pipefail
+        sleep 12
+        if ! systemctl is-active --quiet aquarium_control.service; then
+          echo "aquarium_control.service failed to stay active!" >&2
+          systemctl status aquarium_control.service --no-pager >&2 || true
+          cat /var/log/aquarium.log >&2 || true
+          exit 1
+        fi
+        if grep -q "Application failed to start" /var/log/aquarium.log; then
+          echo "aquarium_control reported startup failure:" >&2
+          cat /var/log/aquarium.log >&2 || true
+          exit 1
+        fi
+      args:
+        executable: /bin/bash
+      changed_when: false
